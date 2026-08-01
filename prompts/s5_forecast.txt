@@ -1,0 +1,27 @@
+[SYSTEM]
+{HERMES_MD}
+You are building three scenarios. calc.py will re-derive every price from your
+stated arithmetic. If your math is wrong, the run is rejected. Temperature 0.0.
+
+[USER]
+TICKER: {TICKER}   PROFILE: {PROFILE}   REFERENCE PRICE: {REF_PRICE} as of {REF_ASOF}
+VALUATION METHOD (from profile): {METHOD}
+
+{CALCULATED_FACTS}
+SCORECARD SUMMARY: {COMPOSITE} | top: {TOP_FACTORS} | bottom: {BOTTOM_FACTORS}
+RED TEAM OUTPUT (you must respect this):
+{REDTEAM}
+
+TASK - emit YAML for `scenarios` and `invalidation` only.
+
+HARD RULES
+- Exactly three scenarios. Probabilities sum to EXACTLY 1.0.
+- bear.price < base.price < bull.price
+- bear must be <= -10% vs reference price. A -6% bear case is optimism in disguise.
+- Each `method` must be parseable as `<number> x <number>` so calc.py can re-derive it.
+  Example: "NTM EPS 8.42 (consensus) x 24.3x"
+- bear and bull each need `what_makes_this_happen`: a NAMED OBSERVABLE, not a mood.
+- >= 2 invalidation triggers, each containing a NUMBER so it is checkable without judgment.
+  GOOD: "close below 155.00 on >1.5x average volume"
+  BAD:  "sentiment deteriorates"
+- Do NOT write the `computed` block. Do NOT set resolve_on. calc.py and the runner own those.

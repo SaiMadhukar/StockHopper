@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "hermes/resolution/1.0.0",
+  "type": "object",
+  "required": ["schema_version","resolution_id","prediction_id","resolved_at",
+               "resolution_type","reference_price","realized_price",
+               "realized_return_pct","benchmark","benchmark_return_pct","alpha_pct",
+               "max_favorable_excursion_pct","max_adverse_excursion_pct",
+               "scenario_hit","brier_component","direction_correct","band_correct"],
+  "properties": {
+    "schema_version": {"const": "1.0.0"},
+    "resolution_id": {"type": "string", "pattern": "^R-\\d{4}-W\\d{2}-\\d{3}$"},
+    "prediction_id": {"type": "string", "pattern": "^P-\\d{4}-W\\d{2}-\\d{3}$"},
+    "resolved_at": {"type": "string", "format": "date-time"},
+    "resolution_type": {"enum": ["horizon_reached","invalidated_early","superseded","data_unavailable"]},
+    "reference_price": {"type": "number", "exclusiveMinimum": 0},
+    "realized_price": {"type": "number", "exclusiveMinimum": 0},
+    "realized_return_pct": {"type": "number"},
+    "benchmark": {"type": "string"},
+    "benchmark_return_pct": {"type": "number"},
+    "alpha_pct": {"type": "number"},
+    "max_favorable_excursion_pct": {"type": "number", "minimum": 0},
+    "max_adverse_excursion_pct": {"type": "number", "maximum": 0},
+    "scenario_hit": {"enum": ["bear","base","bull","below_bear","above_bull"]},
+    "brier_component": {"type": "number", "minimum": 0, "maximum": 1},
+    "direction_correct": {"type": "boolean"},
+    "band_correct": {"type": "boolean"},
+    "invalidation_fired": {"type": "array", "items": {"type": "string"}},
+    "factor_snapshot": {"type": "object"},
+    "lesson_ids": {"type": "array", "items": {"type": "string"}},
+    "notes": {"type": "string"}
+  }
+}

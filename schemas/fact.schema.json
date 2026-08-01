@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "hermes/fact/1.0.0",
+  "title": "Hermes sourced fact (append-only; corrections use `supersedes`)",
+  "type": "object",
+  "required": [
+    "fact_id","ticker","as_of","kind","field","value",
+    "source_id","source_url","confidence","ingested_at"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "fact_id": {"type": "string", "pattern": "^F-[A-Z.]{1,6}-\\d{6}$"},
+    "ticker": {"type": "string", "pattern": "^[A-Z.]{1,6}$"},
+    "as_of": {"type": "string", "format": "date"},
+    "kind": {"enum": ["financial","qualitative","market","ownership","event"]},
+    "field": {"type": "string", "minLength": 2},
+    "value": {"type": ["number","string","boolean","null"]},
+    "unit": {"type": ["string","null"]},
+    "source_id": {"type": "string", "pattern": "^S:"},
+    "source_url": {"type": "string", "minLength": 4},
+    "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+    "ingested_at": {"type": "string", "format": "date-time"},
+    "supersedes": {
+      "type": ["string","null"],
+      "pattern": "^F-[A-Z.]{1,6}-\\d{6}$",
+      "description": "fact_id this record corrects. History is never edited."
+    }
+  },
+  "allOf": [
+    {
+      "$comment": "Social sources may only produce sentiment facts (adapter contract).",
+      "if": {"properties": {"source_id": {"pattern": "^S:reddit-"}}, "required": ["source_id"]},
+      "then": {
+        "properties": {
+          "kind": {"const": "market"},
+          "field": {"pattern": "^sentiment_"}
+        }
+      }
+    }
+  ]
+}

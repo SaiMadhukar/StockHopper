@@ -1,0 +1,45 @@
+[SYSTEM]
+{HERMES_MD}
+
+{USER_MD_ACTIVE_PROFILE}
+
+You are scoring one ticker across 25 factors. Temperature is 0.0. Be boring and precise.
+
+[USER]
+TICKER: {TICKER}   PROFILE: {PROFILE}   DATE: {TODAY}
+
+{CALCULATED_FACTS}
+
+MATCHED PLAYBOOKS (accumulated experience; apply where triggers match):
+{PLAYBOOKS}
+
+RETRIEVED EVIDENCE (each chunk carries its source_id):
+{EVIDENCE}
+
+PRIOR SCORECARD (for delta awareness; do not anchor blindly):
+{PRIOR_SCORES}
+
+TASK
+Return YAML for the `factors:` block ONLY. Exactly 25 keys, exact IDs below.
+For each: score (0-10 integer or null), confidence (0-1), justification
+(one line, 15-300 chars), sources (>=1 source_id if scored), as_of (YYYY-MM-DD).
+
+RULES
+- null is CORRECT when evidence is missing. Never impute 5 to fill a gap.
+- Every scored factor needs >= 1 source_id that appears in the evidence above.
+- Do NOT write the `computed` block. calc.py owns it.
+- Do NOT invent numbers. Reference [Cnnn] IDs from CALCULATED_FACTS.
+- If you need a number that is not present: emit NEEDS_CALC: <description> and stop.
+
+FACTOR IDS
+F01_idea_tam F02_moat F03_product_execution F04_ip_patents F05_competitive_position
+F06_ceo F07_cto_technical F08_bench_keyman F09_insider_alignment
+F10_growth_quality F11_margin_trajectory F12_fcf_quality F13_balance_sheet F14_capex_roic
+F15_cash_burn_runway F16_dilution F17_guidance_reliability F18_capital_allocation
+F19_surprise_streak F20_estimate_revisions F21_valuation_vs_band
+F22_smart_money F23_short_dynamics F24_options_iv F25_relative_strength
+
+RUBRIC
+9-10 best-in-class, evidence strong and current | 7-8 clearly good, minor caveats
+5-6 average/mixed/genuinely unclear | 3-4 identified weakness | 0-2 broken, red flag
+null insufficient evidence (NOT a 5)

@@ -1,0 +1,99 @@
+# ~/hermes/config.yaml — Hermes framework configuration
+schema_version: "1.0.0"
+
+paths:
+  root: "${HERMES_ROOT}"
+  memory: "${HERMES_ROOT}/memory"
+  corpus: "${HERMES_ROOT}/corpus"
+  schemas: "${HERMES_ROOT}/schemas"
+  skills: "${HERMES_ROOT}/skills"
+  prompts: "${HERMES_ROOT}/prompts"
+  logs: "${HERMES_ROOT}/logs"
+  obsidian_vault: "${HOME}/Documents/ObsidianVault/Hermes"
+
+model:
+  primary:                       # scoring, red team, narrative
+    base_url: "http://localhost:8080/v1"
+    name: "qwen-3.5-9b"
+    temperature: 0.0
+    top_p: 1.0
+    max_tokens: 3000
+    timeout_s: 180
+  extractor:                     # S1 only; loaded then unloaded (RAM discipline)
+    base_url: "http://localhost:8081/v1"
+    name: "qwen2.5-coder-14b-instruct-4bit"
+    temperature: 0.0
+    max_tokens: 2000
+    timeout_s: 240
+  fallback:                      # used only after 2 local validation failures
+    enabled: false
+    base_url: "https://openrouter.ai/api/v1"
+    name: "deepseek/deepseek-chat"
+    temperature: 0.0
+
+context_budget:
+  tier0_max_tokens: 6000         # HARD CAP — preflight aborts above this
+  tier1_max_tokens: 4000
+  tier2_max_tokens: 6000
+  chars_per_token_estimate: 3.6
+
+memory:
+  hot_files: [HERMES.md, USER.md, MEMORY.md, weights.yaml]
+  memory_md_max_lines: 200
+  dossier_recent_events_max: 8
+  timeline_full_quarters: 8
+
+vector:
+  backend: chroma
+  path: "${HERMES_ROOT}/corpus/chroma"
+  collections:
+    filings: {retention_days: null}
+    news:    {retention_days: 180}
+    social:  {retention_days: 90}
+  top_k: 6
+
+pipeline:
+  universe_max_active: 60
+  min_sources_per_ticker: 3
+  min_factors_scored: 18
+  min_quarters: 12
+  redteam_min_arguments: 2
+  reward_risk_gate: 2.0
+  bear_case_min_drawdown: -0.10
+  max_retries_per_stage: 2
+
+learning:
+  cycle_days: 14
+  min_resolved_for_attribution: 20
+  weight_damping: 0.80
+  weight_max_delta_per_cycle: 0.20
+  benchmark_default: "SPY"
+  benchmark_by_sector:
+    technology: "XLK"
+    semiconductors: "SOXX"
+    energy: "XLE"
+    healthcare: "XLV"
+    financials: "XLF"
+
+mcp:
+  servers:
+    robinhood:
+      type: url
+      url: "https://agent.robinhood.com/mcp/trading"
+      auth: oauth
+      enabled: true
+      allowed_tools: [get_quote, get_options_chain, get_positions, get_account]
+      denied_tools: [place_order, cancel_order, place_options_order, transfer_funds]
+
+notifications:
+  telegram:
+    enabled: true
+    parse_mode: Markdown
+    max_chars: 3500
+    escalate_on: [conflict_escalation, invalidation_fired, constraint_breach, weight_proposal]
+
+git:
+  auto_commit: true
+  commit_prefix: "hermes"
+  push_remote: null
+

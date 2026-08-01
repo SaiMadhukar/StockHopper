@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# bin/hermes - thin CLI wrapper. Put ~/hermes/bin on your PATH.
+set -uo pipefail
+export HERMES_ROOT="${HERMES_ROOT:-$HOME/hermes}"
+PY="$HERMES_ROOT/.venv/bin/python"
+[ -x "$PY" ] || PY="$(command -v python3)"
+cd "$HERMES_ROOT"
+
+# Catch the natural-but-wrong forms before argparse produces a cryptic error.
+if [ "${1:-}" = "learn" ] && [ "${2:-}" = "dry-run" ]; then
+  echo "note: 'hermes learn' is ALREADY a dry run. Use 'hermes learn --approve' to write." >&2
+  set -- learn
+fi
+if [ "${1:-}" = "learning" ]; then
+  echo "note: the command is 'hermes learn'." >&2; set -- learn "${@:2}"
+fi
+
+case "${1:-help}" in
+  doctor)
+      echo "--- config ---";  $PY lib/cfg.py || true
+      echo "--- T0 budget ---"; $PY lib/compact.py check --root memory || true
+      echo "--- chain ---";   $PY lib/chain.py verify --root memory || true
+      echo "--- math ---";    $PY lib/calc.py selftest ;;
+  config)     $PY lib/cfg.py ;;
+  daily)      $PY bin/hermes_run.py --daily "${@:2}" ;;
+  cycle)      $PY bin/hermes_run.py --cycle "${@:2}" ;;
+  ticker)     [ $# -ge 2 ] || { echo "usage: hermes ticker <SYMBOL>"; exit 2; }
+              $PY bin/hermes_run.py --ticker "$2" "${@:3}" ;;
+  portfolio)  $PY bin/hermes_run.py --portfolio "${@:2}" ;;
+  calibrate)  $PY bin/hermes_biweekly.py "${@:2}" ;;
+  learn)      $PY bin/hermes_monthly.py "${@:2}" ;;
+  compact)    $PY lib/compact.py run --root memory ;;
+  verify)     $PY lib/chain.py verify --root memory ;;
+  budget)     $PY lib/compact.py check --root memory ;;
+  validate)   [ $# -ge 2 ] || { echo "usage: hermes validate <kind> --file <f>"; exit 2; }
+              $PY lib/validate.py "${@:2}" --root "$HERMES_ROOT" ;;
+  log)        git -C memory log --oneline -"${2:-20}" ;;
+  *) cat <<'H'
+hermes <command>
+  doctor                 all health checks (config + budget + chain + math)
+  config                 show which config file is in use and its key sections
+  daily                  S1-S2 ingest+normalize only (no scoring)
+  cycle [--dry-run]      full S1-S7 bi-weekly pass
+  ticker NVDA            single-ticker full pass
+  portfolio              weekly read-only portfolio review
+  calibrate              resolve predictions, regenerate calibration.md
+  learn                  monthly weights DRY RUN (add --approve to write)
+  compact                run the compaction ladder
+  verify                 verify the prediction hash chain
+  budget                 show T0 token budget
+  validate <kind> --file <f>
+  log [n]                git history of memory/
+H
+  ;;
+esac

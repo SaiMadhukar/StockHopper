@@ -1,0 +1,200 @@
+# examples/scorecard.example.yaml
+# A COMPLETE, VALID scorecard: all 25 factors, one null (F24) to show
+# how missing evidence is recorded. Dates are unquoted on purpose --
+# validate.py coerces YAML dates to ISO strings for you.
+schema_version: 1.0.0
+ticker: NVDA
+scored_at: '2026-07-27T21:40:00Z'
+scored_by: qwen-3.5-9b
+profile: swing_momentum
+weights_version: '2026-07-31'
+data_completeness: 0.96
+factors:
+  F01_idea_tam:
+    score: 9
+    confidence: 0.85
+    justification: Datacenter accelerator TAM expanding; company defines the category.
+    sources:
+    - S:edgar-10q-2026q2
+    as_of: '2026-07-27'
+  F02_moat:
+    score: 9
+    confidence: 0.85
+    justification: CUDA switching costs plus a 15-year developer ecosystem lock-in.
+    sources:
+    - S:edgar-10q-2026q2
+    as_of: '2026-07-27'
+  F03_product_execution:
+    score: 8
+    confidence: 0.85
+    justification: Shipped on announced cadence for six consecutive releases.
+    sources:
+    - S:edgar-10q-2026q2
+    as_of: '2026-07-27'
+  F04_ip_patents:
+    score: 7
+    confidence: 0.85
+    justification: Dense granted portfolio in interconnect and memory scheduling.
+    sources:
+    - S:edgar-10q-2026q2
+    as_of: '2026-07-27'
+  F05_competitive_position:
+    score: 9
+    confidence: 0.85
+    justification: Clear share leader; gains in three consecutive periods.
+    sources:
+    - S:edgar-10q-2026q2
+    as_of: '2026-07-27'
+  F06_ceo:
+    score: 9
+    confidence: 0.85
+    justification: Long tenure, meaningful ownership, disciplined M&A record.
+    sources:
+    - S:edgar-10q-2026q2
+    as_of: '2026-07-27'
+  F07_cto_technical:
+    score: 8
+    confidence: 0.85
+    justification: Stable technical leadership, recognized architecture work.
+    sources:
+    - S:edgar-10q-2026q2
+    as_of: '2026-07-27'
+  F08_bench_keyman:
+    score: 6
+    confidence: 0.85
+    justification: Deep bench but visible concentration at the very top.
+    sources:
+    - S:edgar-10q-2026q2
+    as_of: '2026-07-27'
+  F09_insider_alignment:
+    score: 7
+    confidence: 0.85
+    justification: Ownership high; recent sales are scheduled 10b5-1 only.
+    sources:
+    - S:edgar-10q-2026q2
+    as_of: '2026-07-27'
+  F10_growth_quality:
+    score: 9
+    confidence: 0.85
+    justification: Organic and broad-based across segments, not acquired.
+    sources:
+    - S:edgar-10q-2026q2
+    as_of: '2026-07-27'
+  F11_margin_trajectory:
+    score: 9
+    confidence: 0.85
+    justification: Gross and operating margins both expanding with scale.
+    sources:
+    - S:edgar-10q-2026q2
+    as_of: '2026-07-27'
+  F12_fcf_quality:
+    score: 9
+    confidence: 0.85
+    justification: FCF exceeds net income; accrual ratio stable and low.
+    sources:
+    - S:edgar-10q-2026q2
+    as_of: '2026-07-27'
+  F13_balance_sheet:
+    score: 9
+    confidence: 0.85
+    justification: Net cash position, no near-term maturity wall.
+    sources:
+    - S:edgar-10q-2026q2
+    as_of: '2026-07-27'
+  F14_capex_roic:
+    score: 8
+    confidence: 0.85
+    justification: Capex disciplined relative to ROIC well above cost of capital.
+    sources:
+    - S:edgar-10q-2026q2
+    as_of: '2026-07-27'
+  F15_cash_burn_runway:
+    score: 10
+    confidence: 0.85
+    justification: Self-funding; runway is not a constraint at current FCF.
+    sources:
+    - S:edgar-10q-2026q2
+    as_of: '2026-07-27'
+  F16_dilution:
+    score: 8
+    confidence: 0.85
+    justification: Share count roughly flat over three years; no active ATM.
+    sources:
+    - S:edgar-10q-2026q2
+    as_of: '2026-07-27'
+  F17_guidance_reliability:
+    score: 8
+    confidence: 0.85
+    justification: Sets and beats consistently; raises are evidence-backed.
+    sources:
+    - S:edgar-10q-2026q2
+    as_of: '2026-07-27'
+  F18_capital_allocation:
+    score: 7
+    confidence: 0.85
+    justification: Buybacks executed countercyclically rather than at highs.
+    sources:
+    - S:edgar-10q-2026q2
+    as_of: '2026-07-27'
+  F19_surprise_streak:
+    score: 9
+    confidence: 0.85
+    justification: Beat in eight of the last eight quarters, magnitude stable.
+    sources:
+    - S:edgar-10q-2026q2
+    as_of: '2026-07-27'
+  F20_estimate_revisions:
+    score: 8
+    confidence: 0.85
+    justification: Consensus rising with positive breadth across analysts.
+    sources:
+    - S:edgar-10q-2026q2
+    as_of: '2026-07-27'
+  F21_valuation_vs_band:
+    score: 6
+    confidence: 0.85
+    justification: Forward multiple sits mid-range against its own 5y band.
+    sources:
+    - S:edgar-10q-2026q2
+    as_of: '2026-07-27'
+  F22_smart_money:
+    score: 8
+    confidence: 0.85
+    justification: Institutional ownership up; multiple tracked funds net-adding.
+    sources:
+    - S:edgar-10q-2026q2
+    as_of: '2026-07-27'
+  F23_short_dynamics:
+    score: 7
+    confidence: 0.85
+    justification: Short interest declining from an already modest base.
+    sources:
+    - S:edgar-10q-2026q2
+    as_of: '2026-07-27'
+  F24_options_iv:
+    score: null
+    confidence: 0.0
+    justification: IV rank unremarkable; skew neither helpful nor hostile.
+    sources: []
+    as_of: '2026-07-27'
+  F25_relative_strength:
+    score: 8
+    confidence: 0.85
+    justification: Outperforming sector and index across 1, 3 and 6 months.
+    sources:
+    - S:edgar-10q-2026q2
+    as_of: '2026-07-27'
+computed:
+  pillar_scores:
+    business_quality: 8.4
+    discipline: 8.25
+    expectations: 7.6667
+    financial_engine: 8.8
+    flow_sentiment: 7.6667
+    people: 7.5
+  composite_raw: 80.47
+  completeness_penalty: 1.61
+  timing_adjustment: -0.028
+  composite_final: 76.65
+  percentile_in_universe: null
+  percentile_in_sector: null
