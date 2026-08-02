@@ -127,11 +127,16 @@ class Hermes:
                              f"{[t.name for t in tools]}")
             except asyncio.TimeoutError:
                 logging.error(f"Hermes: MCP server '{label}' timed out after 30s — "
-                               f"this is the one that's actually stuck. Check whether its "
-                               f"target service is reachable (e.g. Obsidian app running with "
-                               f"Local REST API plugin enabled for 'obsidian'), or test its "
-                               f"connection directly to see what it's waiting on.")
-                raise
+                               f"check whether its target service is reachable "
+                               f"(e.g. Obsidian app running with Local REST API plugin "
+                               f"enabled for 'obsidian').")
+            except Exception as e:
+                logging.error(f"Hermes: MCP server '{label}' failed to connect: {e} — "
+                               f"continuing without it. Tools from this server won't "
+                               f"be available.")
+        if not self.sessions:
+            logging.warning("Hermes: no MCP servers connected — only native tools "
+                            "(schedule_task, list_tasks, cancel_task) will be available")
         return self
  
     async def __aexit__(self, *exc):
