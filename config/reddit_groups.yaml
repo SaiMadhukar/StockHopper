@@ -1,38 +1,36 @@
-# Named groups of subreddits. Pass the group name via --group at the CLI.
-# Edit this file directly to add/remove subs or whole groups — no code changes needed.
-
 groups:
   test:
-    # small pool for Stage 2 test runs — keep this tiny on purpose
-    subs: [stocks, investing, wallstreetbets]
-
-  core:
-    # wider pool — use once the 3 test runs pass cleanly
     subs:
-      - stocks
-      - investing
-      - StockMarket
-      - wallstreetbets
-      - SecurityAnalysis
-      - ValueInvesting
-      - options
-      - thetagang
-      - Daytrading
-      - RealDayTrading
-
+    - stocks
+    - investing
+    - wallstreetbets
+  core:
+    subs:
+    - stocks
+    - investing
+    - StockMarket
+    - wallstreetbets
+    - SecurityAnalysis
+    - ValueInvesting
+    - options
+    - thetagang
+    - Daytrading
+    - RealDayTrading
   breadth:
     subs:
-      - Bogleheads
-      - dividends
-      - economy
-      - pennystocks
-      - smallstreetbets
-      - stocktobuy
-      - InvestmentClub
-      - financialindependence
-      - Trading
-      - algotrading
-
+    - Bogleheads
+    - dividends
+    - economy
+    - pennystocks
+    - smallstreetbets
+    - stocktobuy
+    - InvestmentClub
+    - financialindependence
+    - Trading
+    - algotrading
   ticker:
-    # per-ticker subs — add as needed for your watchlist
-    subs: [NVDA_Stock, AMD_Stock, teslainvestorsclub, PLTR]
+    subs:
+    - NVDA_Stock
+    - AMD_Stock
+    - teslainvestorsclub
+    - PLTR

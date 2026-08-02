@@ -25,6 +25,14 @@ def load_subs(group: str) -> list[str]:
     return subs
 
 
+def load_groups_yaml() -> dict:
+    """Return the full groups dict from reddit_groups.yaml."""
+    if not GROUPS_FILE.exists():
+        raise FileNotFoundError(f"Missing config file: {GROUPS_FILE}")
+    data = yaml.safe_load(GROUPS_FILE.read_text()) or {}
+    return data.get("groups", {})
+
+
 def load_watchlist() -> list[str]:
     """Return the flat ticker watchlist used to gate ticker extraction."""
     if not WATCHLIST_FILE.exists():

@@ -246,7 +246,21 @@ class HermesApp(rumps.App):
         now = datetime.now()
         if now.hour == 22 and now.minute == 0 and not self.harvest_running:
             self.cancel_event.clear()
-            threading.Thread(target=self.run_harvest_job, args=("main",), daemon=True).start()
+            threading.Thread(target=self._nightly_harvest_all, daemon=True).start()
+
+    def _nightly_harvest_all(self):
+        """Run harvest for every configured Reddit group sequentially."""
+        from core import config_loader
+        try:
+            groups = list((config_loader.load_groups_yaml() or {}).keys())
+        except Exception:
+            groups = ["core"]
+            logging.warning("Could not load reddit_groups.yaml for nightly run, falling back to 'core'")
+        for group in groups:
+            if self.cancel_event.is_set():
+                break
+            logging.info(f"Nightly harvest: starting group '{group}'")
+            self.run_harvest_job(group)
 
     @rumps.timer(30)
     def check_omlx(self, _):
