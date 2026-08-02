@@ -13,10 +13,13 @@ oMLX keeps its own menu bar icon — this one is Hermes's icon, showing
 Hermes's own state. Two icons, two things, both visible.
 """
 import asyncio
+import atexit
+import logging
 import subprocess
 import sys
 import threading
 import time
+import traceback
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -31,13 +34,53 @@ from scheduler import tasks_db
 
 VAULT_PATH = str(Path.home() / "HermesVault")
 OMLX_MODELS_URL = "http://localhost:8000/v1/models"
-YOUR_TELEGRAM_USER_ID = 123456789  # from @userinfobot — fill in your real ID
+YOUR_TELEGRAM_USER_ID = 6349962379  # from @userinfobot — fill in your real ID
+
+LOG_PATH = Path.home() / "HermesData" / "logs" / "menubar.log"
+
+
+def _setup_logging():
+    """File is the source of truth, not rumps.notification() — notifications
+    from an unsigned script frequently fail to post at all on modern macOS,
+    which makes them useless for debugging a silent failure. Everything that
+    matters gets logged here regardless of whether a notification also fires."""
+    LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(threadName)s: %(message)s",
+        handlers=[logging.FileHandler(LOG_PATH), logging.StreamHandler(sys.stdout)],
+    )
+
+    # Exceptions raised inside a threading.Thread (like TelegramController's
+    # background thread) do NOT propagate to the main thread and do NOT
+    # crash the process — by default Python just prints them to stderr,
+    # which goes nowhere useful when launched from Automator/Login Items.
+    # Route them into the same log file instead of letting them vanish.
+    def _thread_excepthook(args):
+        logging.error(
+            f"Unhandled exception in thread {args.thread.name}: "
+            f"{''.join(traceback.format_exception(args.exc_type, args.exc_value, args.exc_traceback))}"
+        )
+    threading.excepthook = _thread_excepthook
 
 
 def _keychain(service: str) -> str:
     return subprocess.check_output(
         ["security", "find-generic-password", "-a", "hermes", "-s", service, "-w"]
     ).decode().strip()
+
+
+def _safe_notify(title: str, subtitle: str, message: str):
+    """rumps.notification() can itself raise (e.g. missing Info.plist /
+    CFBundleIdentifier for an unsigned script) — which is exactly the wrong
+    time for a NEW exception to appear, inside a handler for the exception
+    you actually cared about. Never let a broken notification center mask
+    the real error; log it either way, notify only if it doesn't blow up."""
+    logging.info(f"NOTIFY: {title} — {subtitle} — {message}")
+    try:
+        rumps.notification(title, subtitle, message)
+    except Exception as e:
+        logging.warning(f"rumps.notification() itself failed (non-fatal, logged instead): {e}")
 
 
 class TelegramController:
@@ -56,39 +99,54 @@ class TelegramController:
 
     def start(self):
         if self.running:
+            logging.info("TelegramController.start() called but already running — ignoring")
             return
-        self.thread = threading.Thread(target=self._run, daemon=True)
+        logging.info("Starting Telegram bot thread")
+        self.thread = threading.Thread(target=self._run, daemon=True, name="TelegramBot")
         self.thread.start()
 
     def stop(self):
         if self.loop and self._stop_event and self.running:
+            logging.info("Signaling Telegram bot to stop")
             self.loop.call_soon_threadsafe(self._stop_event.set)
+        else:
+            logging.warning("stop() called but bot isn't in a running state to stop")
 
     def _run(self):
         self.loop = asyncio.new_event_loop()
         asyncio.set_event_loop(self.loop)
         try:
             self.loop.run_until_complete(self._main())
-        except Exception as e:
-            rumps.notification("Hermes", "Telegram bot crashed", str(e)[:200])
+        except Exception:
+            logging.exception("Telegram bot thread crashed")  # full traceback to the log file
+            _safe_notify("Hermes", "Telegram bot crashed", "check ~/HermesData/logs/menubar.log")
         finally:
             self.running = False
             self.on_status_change(False)
+            logging.info("Telegram bot thread exited")
 
     async def _main(self):
+        logging.info("Telegram bot: fetching keychain secrets")
+        bot_token = _keychain("telegram_bot_token")
+
+        logging.info("Telegram bot: importing hermes_agent (this loads MCP client deps)")
         from hermes_agent import Hermes
         from telegram.ext import Application, MessageHandler, filters
 
-        bot_token = _keychain("telegram_bot_token")
         self._stop_event = asyncio.Event()
 
+        logging.info("Telegram bot: building Application")
         app = Application.builder().token(bot_token).build()
 
         async def on_message(update, context):
             if update.effective_user.id != YOUR_TELEGRAM_USER_ID:
+                logging.warning(f"Ignored message from unauthorized user id {update.effective_user.id} "
+                                 f"— if this is actually you, YOUR_TELEGRAM_USER_ID is set wrong")
                 return
+            logging.info(f"Received message: {update.message.text!r}")
             await context.bot.send_chat_action(chat_id=update.effective_chat.id, action="typing")
             reply = await hermes.run(update.message.text)
+            logging.info(f"Replying: {(reply or '(no response)')[:200]!r}")
             await update.message.reply_text((reply or "(no response)")[:4000])
 
         async def reminder_loop():
@@ -105,14 +163,19 @@ class TelegramController:
 
         app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_message))
 
+        logging.info("Telegram bot: entering Hermes context (spawns MCP servers over stdio — "
+                     "this is where a missing npx/uvx on PATH would hang or fail)")
         async with Hermes() as hermes:
+            logging.info("Telegram bot: MCP servers up, initializing Telegram polling")
             await app.initialize()
             await app.start()
             await app.updater.start_polling()
             self.running = True
             self.on_status_change(True)
+            logging.info("Telegram bot: RUNNING — listening for messages")
             reminder_task = asyncio.create_task(reminder_loop())
             await self._stop_event.wait()
+            logging.info("Telegram bot: stop signal received, shutting down")
             reminder_task.cancel()
             await app.updater.stop()
             await app.stop()
@@ -206,14 +269,14 @@ class HermesApp(rumps.App):
             result = run_harvest(request, _cancel_check=self.cancel_event.is_set)
             was_cancelled = self.cancel_event.is_set()
             self._show_harvest_result(result, cancelled=was_cancelled)
-            rumps.notification(
+            _safe_notify(
                 "Hermes",
                 f"Harvest {'cancelled' if was_cancelled else 'complete'} ({group})",
                 f"enriched={result.posts_enriched} status={result.status}",
             )
         except Exception as e:
             self.last_harvest_item.title = f"Last Harvest: error ({e})"[:60]
-            rumps.notification("Hermes", "Harvest failed", str(e)[:200])
+            _safe_notify("Hermes", "Harvest failed", str(e)[:200])
         finally:
             self.harvest_running = False
             self.stop_harvest_item.set_callback(None)
@@ -248,4 +311,14 @@ class HermesApp(rumps.App):
 
 
 if __name__ == "__main__":
+    _setup_logging()
+    logging.info("Hermes menu bar app starting")
+
+    pid_file = Path.home() / "HermesData" / "logs" / "hermes_menubar.pid"
+
+    def _cleanup_pid_file():
+        logging.info("Hermes menu bar app exiting — cleaning up PID file")
+        pid_file.unlink(missing_ok=True)
+    atexit.register(_cleanup_pid_file)
+
     HermesApp().run()

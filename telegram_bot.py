@@ -13,7 +13,7 @@ BOT_TOKEN = subprocess.check_output(
 hermes: Hermes | None = None
 
 async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if update.effective_user.id != YOUR_TELEGRAM_USER_ID:
+    if update.effective_user.id != 6349962379:
         return  # personal assistant, not a public bot — ignore everyone else
     await context.bot.send_chat_action(chat_id=update.effective_chat.id, action="typing")
     reply = await hermes.run(update.message.text)

@@ -28,8 +28,12 @@ CHAT_MODEL = "TheCluster--Qwen3.5-9B-Claude-4.6-HighIQ-INSTRUCT-HERETIC-UNCENSOR
 USER_MD_PATH = "/Users/madhukar/HermesVault/00_System/USER.md"
 
 MCP_SERVERS = {
-    "obsidian": StdioServerParameters(command="npx", args=["-y", "mcp-obsidian"]),
-    "chroma":   StdioServerParameters(command="uvx", args=["chroma-mcp",
+    # Absolute paths, not "npx"/"uvx" by bare name — a process launched via
+    # Automator/Login Items/nohup gets a minimal PATH that doesn't include
+    # wherever Node/uv actually live, even though your interactive terminal
+    # finds them fine. Run `which npx` / `which uvx` and replace these.
+    "obsidian": StdioServerParameters(command="/opt/homebrew/bin/npx", args=["-y", "mcp-obsidian"]),
+    "chroma":   StdioServerParameters(command="/opt/homebrew/bin/uvx", args=["chroma-mcp",
                                        "--path", "/Users/madhukar/hermes/chroma"]),
 }
 
