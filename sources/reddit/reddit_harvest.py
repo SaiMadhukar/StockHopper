@@ -78,7 +78,8 @@ def _guess_subreddit(entry, subs: list[str]) -> str:
 def run_harvest(request: HarvestRequest,
                  _discovery_url: str = None,
                  _comment_url_fn=None,
-                 _sleep_fn=time.sleep) -> HarvestResult:
+                 _sleep_fn=time.sleep,
+                 _cancel_check=None) -> HarvestResult:
     """
     The single harvest entry point. Every trigger — manual CLI, nightly
     scheduler, or the Hermes agent — builds a HarvestRequest and calls this.
@@ -89,6 +90,16 @@ def run_harvest(request: HarvestRequest,
 
     _discovery_url, _comment_url_fn, _sleep_fn -- testing hooks only.
     Leave as None/default for real runs.
+
+    _cancel_check -- optional zero-arg callable returning True when the run
+    should stop (e.g. threading.Event().is_set). Checked between candidates
+    in the enrichment loop only — this is a SOFT, cooperative cancel: a
+    request already in flight, or a throttle sleep already started, still
+    completes before the check fires. That's deliberate; killing an HTTP
+    request or a sleep mid-flight risks leaving reddit_client's global
+    _last_request_ts throttle state inconsistent with what actually
+    happened. Expect "Stop" to take up to ~65s to actually stop, not be
+    instant — surface that in the UI rather than promising instant cancel.
     """
     run_started = datetime.now(timezone.utc)
     harvest_run_id = run_started.strftime("%Y%m%d-%H%M%S")
@@ -193,10 +204,16 @@ def run_harvest(request: HarvestRequest,
         newest_utc_committed = last_run
 
         # --- Paced enrichment. Each fetch isolated + retried; one post's failure never kills the run. ---
+        cancelled = False
         for c in candidates:
             if time.time() >= deadline:
                 logging.warning(f"[{harvest_run_id}] window closing — stopping after "
                                  f"{result.posts_enriched}/{len(candidates)}; remainder picked up next run")
+                break
+            if _cancel_check and _cancel_check():
+                logging.info(f"[{harvest_run_id}] cancelled by user after "
+                             f"{result.posts_enriched}/{len(candidates)}")
+                cancelled = True
                 break
 
             try:
@@ -248,6 +265,12 @@ def run_harvest(request: HarvestRequest,
                 _sleep_fn(MIN_REQUEST_INTERVAL_SEC)
 
         state_db.set_last_run(conn, source_key, newest_utc_committed)
+
+        if cancelled:
+            # Not a failure — partial progress is still saved (newest_utc_committed
+            # only advanced past posts that actually succeeded, per the earlier
+            # watermark fix), just recorded distinctly from a clean finish.
+            result.errors.append("cancelled_by_user")
 
         result.ended_at = datetime.now(timezone.utc).isoformat()
         result.finalize_status()
