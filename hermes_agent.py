@@ -1,21 +1,22 @@
-import asyncio, json, subprocess
+import asyncio, json, logging, os, subprocess
 from datetime import datetime, timezone
 from openai import OpenAI
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
-
+from mcp.client.streamable_http import streamablehttp_client
+ 
 from scheduler import tasks_db
-
+ 
 def _keychain(service: str) -> str:
     return subprocess.check_output(
         ["security", "find-generic-password", "-a", "hermes", "-s", service, "-w"]
     ).decode().strip()
-
+ 
 # --- oMLX connection ---------------------------------------------------
 OMLX_BASE_URL = "http://localhost:8000/v1"
 OMLX_API_KEY = _keychain("omlx_api_key")
 LOCAL_LLM = OpenAI(base_url=OMLX_BASE_URL, api_key=OMLX_API_KEY)
-
+ 
 # --- Model roles ---------------------------------------------------------
 # AGENT_MODEL drives the tool-calling loop (Chroma/Obsidian/scheduler).
 # Set this to whatever passed the tool_calls curl test with a real,
@@ -25,18 +26,35 @@ LOCAL_LLM = OpenAI(base_url=OMLX_BASE_URL, api_key=OMLX_API_KEY)
 AGENT_MODEL = "mlx-community--gemma-4-e4b-it-4bit"
 CHAT_MODEL = "TheCluster--Qwen3.5-9B-Claude-4.6-HighIQ-INSTRUCT-HERETIC-UNCENSORED-MLX-mxfp8"  # confirm exact name in oMLX dashboard
 
-USER_MD_PATH = "/Users/madhukar/HermesVault/00_System/USER.md"
-
-MCP_SERVERS = {
-    # Absolute paths, not "npx"/"uvx" by bare name — a process launched via
-    # Automator/Login Items/nohup gets a minimal PATH that doesn't include
-    # wherever Node/uv actually live, even though your interactive terminal
-    # finds them fine. Run `which npx` / `which uvx` and replace these.
-    "obsidian": StdioServerParameters(command="/opt/homebrew/bin/npx", args=["-y", "mcp-obsidian"]),
-    "chroma":   StdioServerParameters(command="/opt/homebrew/bin/uvx", args=["chroma-mcp",
-                                       "--path", "/Users/madhukar/hermes/chroma"]),
+USER_MD_PATH = "/Users/madhukar/HermesVault/00_System/USER.md"  # confirmed real vault path
+ 
+# A process launched via Automator/nohup inherits a minimal PATH, not your
+# interactive shell's. Fix: give the chroma subprocess an explicit PATH that
+# includes Homebrew's bin dir, regardless of what this process started with.
+_MCP_SUBPROCESS_ENV = {
+    **os.environ,
+    "PATH": "/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
 }
-
+ 
+# CORRECTION, round 2: this Obsidian plugin ("Local REST API with MCP" by
+# Adam Coddington, v5.1.0+) speaks MCP natively over HTTP — no subprocess
+# bridge needed at all. Confirmed via curl: the plugin's own HTTP server
+# (not HTTPS, avoiding the self-signed cert entirely) is live and
+# authenticated at port 27123. This eliminates the uvx/mcp-obsidian layer
+# completely — no npx, no uvx, no PATH resolution, nothing that can be
+# "not found" anymore, because there's no subprocess to find.
+OBSIDIAN_API_KEY = _keychain("obsidian_api_key")
+OBSIDIAN_MCP_URL = "http://127.0.0.1:27123/mcp/"
+ 
+MCP_SERVERS = {
+    "obsidian": {"type": "http", "url": OBSIDIAN_MCP_URL,
+                 "headers": {"Authorization": f"Bearer {OBSIDIAN_API_KEY}"}},
+    "chroma":   {"type": "stdio", "params": StdioServerParameters(
+                    command="/opt/homebrew/bin/uvx", args=["chroma-mcp",
+                    "--path", "/Users/madhukar/hermes/chroma"],
+                    env=_MCP_SUBPROCESS_ENV)},
+}
+ 
 NATIVE_TOOLS = [
     {"type": "function", "function": {
         "name": "schedule_task",
@@ -55,12 +73,12 @@ NATIVE_TOOLS = [
         "parameters": {"type": "object", "properties": {
             "task_id": {"type": "integer"}}, "required": ["task_id"]}}},
 ]
-
+ 
 def mcp_tool_to_openai(tool):
     return {"type": "function", "function": {
         "name": tool.name, "description": tool.description or "",
         "parameters": tool.inputSchema}}
-
+ 
 def call_native_tool(name, args):
     if name == "schedule_task":
         tid = tasks_db.add_task(args["description"], args["due_utc"])
@@ -71,43 +89,68 @@ def call_native_tool(name, args):
         ok = tasks_db.cancel_task(args["task_id"])
         return json.dumps({"cancelled": ok})
     return json.dumps({"error": f"unknown native tool {name}"})
-
-
+ 
+ 
 class Hermes:
     async def __aenter__(self):
         tasks_db.init_db()
         self.sessions, self.tool_index = {}, {}
         self._contexts = []
-        for label, params in MCP_SERVERS.items():
-            ctx = stdio_client(params)
-            r, w = await ctx.__aenter__()
-            self._contexts.append(ctx)
-            session_ctx = ClientSession(r, w)
-            session = await session_ctx.__aenter__()
-            self._contexts.append(session_ctx)
-            await session.initialize()
-            for t in (await session.list_tools()).tools:
-                self.tool_index[t.name] = label
-            self.sessions[label] = session
+        for label, cfg in MCP_SERVERS.items():
+            logging.info(f"Hermes: connecting MCP server '{label}' (type={cfg['type']})")
+            try:
+                if cfg["type"] == "stdio":
+                    ctx = stdio_client(cfg["params"])
+                elif cfg["type"] == "http":
+                    ctx = streamablehttp_client(cfg["url"], headers=cfg.get("headers"))
+                else:
+                    raise ValueError(f"unknown MCP server type for '{label}': {cfg['type']!r}")
+ 
+                # stdio_client yields (read, write); streamablehttp_client yields
+                # (read, write, get_session_id) — only the first two matter here,
+                # so unpacking the first two elements works for both transports.
+                conn = await asyncio.wait_for(ctx.__aenter__(), timeout=30)
+                self._contexts.append(ctx)
+                read, write = conn[0], conn[1]
+ 
+                session_ctx = ClientSession(read, write)
+                session = await asyncio.wait_for(session_ctx.__aenter__(), timeout=30)
+                self._contexts.append(session_ctx)
+                logging.info(f"Hermes: '{label}' connected, sending MCP initialize")
+                await asyncio.wait_for(session.initialize(), timeout=30)
+                logging.info(f"Hermes: '{label}' initialized, listing tools")
+                tools = (await asyncio.wait_for(session.list_tools(), timeout=30)).tools
+                for t in tools:
+                    self.tool_index[t.name] = label
+                self.sessions[label] = session
+                logging.info(f"Hermes: '{label}' ready — {len(tools)} tool(s): "
+                             f"{[t.name for t in tools]}")
+            except asyncio.TimeoutError:
+                logging.error(f"Hermes: MCP server '{label}' timed out after 30s — "
+                               f"this is the one that's actually stuck. Check whether its "
+                               f"target service is reachable (e.g. Obsidian app running with "
+                               f"Local REST API plugin enabled for 'obsidian'), or test its "
+                               f"connection directly to see what it's waiting on.")
+                raise
         return self
-
+ 
     async def __aexit__(self, *exc):
         for ctx in reversed(self._contexts):
             await ctx.__aexit__(*exc)
-
+ 
     async def all_tools(self):
         tools = list(NATIVE_TOOLS)
         for session in self.sessions.values():
             tools += [mcp_tool_to_openai(t) for t in (await session.list_tools()).tools]
         return tools
-
+ 
     async def call_tool(self, name, args):
         if name in ("schedule_task", "list_tasks", "cancel_task"):
             return call_native_tool(name, args)
         session = self.sessions[self.tool_index[name]]
         result = await session.call_tool(name, args)
         return result.content[0].text if result.content else ""
-
+ 
     def system_prompt(self):
         with open(USER_MD_PATH) as f:
             user_rules = f.read()
@@ -121,7 +164,7 @@ class Hermes:
             f"times ('remind me in an hour') to an absolute due_utc using the "
             f"current time above.\n\n---\n{user_rules}"
         )
-
+ 
     async def run(self, user_msg: str, model: str = AGENT_MODEL) -> str:
         """model defaults to AGENT_MODEL (verified tool-calling). Pass
         model=CHAT_MODEL explicitly for turns that don't need tools, once
@@ -141,3 +184,4 @@ class Hermes:
                 result = await self.call_tool(call.function.name, args)
                 messages.append({"role": "tool", "tool_call_id": call.id, "content": result})
         return "Ran out of tool-call budget on that one — try narrowing the question."
+ 
